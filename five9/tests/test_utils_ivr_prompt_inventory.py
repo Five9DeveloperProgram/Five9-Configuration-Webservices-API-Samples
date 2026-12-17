@@ -6,8 +6,9 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, create_autospec, patch
 
+from examples.ivrs.find_prompt_usage import main as find_prompt_usage
 from five9.utils.ivr_prompt_inventory import (
     COLUMNS,
     capture_inventory,
@@ -94,6 +95,81 @@ class TestIvrPromptInventory(unittest.TestCase):
         row = inventory_rows("Domain", self.prompts, self.ivrs)[2]
         self.assertEqual(row["TTS text"], "Hello there")
         self.assertEqual(row["Domain prompt TTS"], "Yes")
+
+    def test_named_search_checks_all_ivrs_and_hangup_modules(self):
+        client = Mock(domain_name="Example domain")
+        client.throttled_service.getIVRScripts = create_autospec(
+            lambda namePattern=None: None,
+            return_value=self.ivrs
+            + [SimpleNamespace(name="Other", xmlDefinition=IVR_XML)],
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "matches.csv"
+            args = SimpleNamespace(prompt_name="Recorded", output=str(output))
+            with patch(
+                "examples.ivrs.find_prompt_usage.common_parser_arguments",
+                return_value=args,
+            ), patch(
+                "examples.ivrs.find_prompt_usage.create_five9_client",
+                return_value=client,
+            ):
+                self.assertEqual(find_prompt_usage(), 0)
+            client.throttled_service.getIVRScripts.assert_called_once_with(
+                namePattern=".*"
+            )
+            self.assertEqual(client.service.mock_calls, [])
+            with output.open(encoding="utf-8-sig", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(len(rows), 4)
+            self.assertEqual({row["IVR script"] for row in rows}, {"Main", "Other"})
+            self.assertEqual(
+                {row["Module name"] for row in rows}, {"Greeting", "Notice"}
+            )
+            self.assertTrue(all(row["Prompt name"] == "Recorded" for row in rows))
+
+    def test_named_search_exact_matching_and_invalid_response(self):
+        client = Mock(domain_name="Example domain")
+        with tempfile.TemporaryDirectory() as directory:
+            for index, name in enumerate(("Record", "recorded", "Inactive")):
+                output = Path(directory) / "{}.csv".format(index)
+                args = SimpleNamespace(prompt_name=name, output=str(output))
+                client.throttled_service.getIVRScripts.return_value = self.ivrs
+                with patch(
+                    "examples.ivrs.find_prompt_usage.common_parser_arguments",
+                    return_value=args,
+                ), patch(
+                    "examples.ivrs.find_prompt_usage.create_five9_client",
+                    return_value=client,
+                ):
+                    self.assertEqual(find_prompt_usage(), 0)
+                with output.open(encoding="utf-8-sig", newline="") as stream:
+                    self.assertEqual(list(csv.DictReader(stream)), [])
+
+            args.output = str(Path(directory) / "failed.csv")
+            for response in (
+                None,
+                [SimpleNamespace(name="Broken", xmlDefinition="<ivrScript>")],
+            ):
+                client.throttled_service.getIVRScripts.return_value = response
+                with patch(
+                    "examples.ivrs.find_prompt_usage.common_parser_arguments",
+                    return_value=args,
+                ), patch(
+                    "examples.ivrs.find_prompt_usage.create_five9_client",
+                    return_value=client,
+                ), self.assertLogs(level="ERROR"):
+                    self.assertEqual(find_prompt_usage(), 1)
+                self.assertFalse(Path(args.output).exists())
+
+    def test_file_prompts_only_ignores_undecodable_tts(self):
+        xml = (
+            "<ivrScript><modules><play><data><prompt><ttsPrompt><xml>!!bad!!</xml>"
+            "</ttsPrompt></prompt></data></play></modules></ivrScript>"
+        )
+        ivrs = [SimpleNamespace(name="Bad TTS", xmlDefinition=xml)]
+        with self.assertRaises(ValueError):
+            inventory_rows("Domain", [], ivrs)
+        self.assertEqual(inventory_rows("Domain", [], ivrs, file_prompts_only=True), [])
 
     def test_excludes_announcements_only_when_requested(self):
         rows = inventory_rows("Domain", self.prompts, self.ivrs, True)

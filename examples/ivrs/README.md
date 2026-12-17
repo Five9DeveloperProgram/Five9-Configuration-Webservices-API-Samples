@@ -1,3 +1,26 @@
+# Find a Named Prompt in All IVRs
+
+Search all domain IVRs for an exact, case-sensitive prompt name:
+
+```sh
+source venvs/five9/bin/activate
+python examples/ivrs/find_prompt_usage.py --username YOUR_USERNAME --prompt-name "Bradesco Bank"
+```
+
+Enter the password at the hidden terminal prompt. The script makes read-only
+API calls, displays matching IVR/module names, and saves a timestamped CSV in
+`private/`. Use `--output private/new_report.csv` to choose another new filename;
+existing reports are never overwritten. Standard `--account_alias` and
+`--hostalias` options are also supported.
+
+The search includes announcements and hangup modules, excludes explicitly
+unselected file prompts, and does not resolve dynamically selected prompt names.
+A zero-match result is not proof that a prompt is safe to delete. Invalid IVR
+XML causes an explicit failure rather than a partial success report. Inline TTS
+(typed text) is ignored, since it cannot reference a named prompt. The shared inventory parser labels references `Not in getPrompts`
+because this search does not fetch the domain prompt catalog; that label does
+not mean the prompt is missing. Keep the report local and do not commit it.
+
 # IVR Prompt and TTS Inventory
 
 Run the read-only Python equivalent of `getPrompts` + `getIVRScripts` to make

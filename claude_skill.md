@@ -53,12 +53,26 @@ Do not assume the user knows which app they have open. Guide them through these 
    $PSVersionTable.PSVersion
    ```
    `Windows PowerShell ISE Host` means ISE. A version whose `Major` is `5` means legacy Windows PowerShell, even if it is not ISE. For this guide, use PowerShell 7 (`Major` is `7`) in a non-ISE terminal. Windows Terminal and VS Code can host different shells; their window titles alone do not prove PowerShell 7 is running.
-2. **Open PowerShell 7 if already installed.** Search the Windows Start menu for **PowerShell 7** and open it, not "Windows PowerShell" or "Windows PowerShell ISE". Alternatively, press **Win+R**, enter `pwsh`, and press Enter to launch it separately. Do not try to run `pwsh` inside ISE's command pane.
-3. **Install PowerShell 7 only if it is missing.** Open ordinary **Windows PowerShell** from Start (not ISE) for this installation step only, and run:
+2. **Check whether PowerShell 7 is already installed.** From whatever PowerShell window they have open (ISE is fine for this one check), run:
    ```powershell
-   winget install --id Microsoft.PowerShell --source winget
+   Get-Command pwsh -ErrorAction SilentlyContinue
    ```
-   If `winget` is unavailable, guide them through the stable Windows installer appropriate for their machine using [Microsoft's PowerShell installation instructions](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows). If company policy or administrator approval blocks installation, ask them to contact IT rather than bypassing the restriction. PowerShell 7 installs alongside Windows PowerShell; they do not need to remove the old version.
+   If it prints a result, PowerShell 7 is installed. Have them search the Start menu for **PowerShell 7** and open it (not "Windows PowerShell" or "Windows PowerShell ISE"), or press **Win+R**, enter `pwsh`, and press Enter. Skip to step 4. If nothing prints, continue to step 3.
+3. **Install PowerShell 7 the fast way.** Tell them it is a normal app install that sits beside the old PowerShell and takes a minute or two; nothing is removed. Offer these in order and move to the next only if one fails. Any PowerShell window works for the install itself, including ISE.
+   1. **winget (fastest, built into Windows 11 and current Windows 10).** Run:
+      ```powershell
+      winget install --id Microsoft.PowerShell --source winget
+      ```
+      If winget asks to accept source agreements, type `Y`. If `winget` is "not recognized", go to option 2.
+   2. **Microsoft's one-line installer** (works without winget, downloads the official MSI):
+      ```powershell
+      iex "& { $(irm https://aka.ms/install-powershell.ps1) } -UseMSI"
+      ```
+      Walk through the installer dialog with the defaults; make sure "Add PowerShell to PATH" stays ticked. Other options are not needed.
+   3. **Microsoft Store.** Search the Store app for "PowerShell" (publisher: Microsoft Corporation) and click Install. Handy when command-line installs are blocked but the Store is allowed.
+   4. **Manual MSI.** Last resort, from [Microsoft's PowerShell installation instructions](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows).
+
+   If an install prompts for administrator approval or company policy blocks it, ask them to contact IT rather than bypassing the restriction. The installer's progress window can sit quietly for a while; that is normal. To make later steps easier, suggest right-clicking the new PowerShell 7 icon in Start and choosing **Pin to taskbar**.
 4. **Verify the new terminal before continuing.** Open PowerShell 7 from Start or by entering `pwsh` in **Win+R**, then repeat both checks from step 1 there. Confirm `Major` is `7` and the host is not ISE. In Windows Terminal, select the **PowerShell 7** profile from the tab dropdown if available, then verify; an existing "Windows PowerShell" tab stays on the old version.
 5. **Keep using that terminal.** Run the remaining setup and Python scripts in PowerShell 7, not ISE's Run button. When opening a new terminal or switching from ISE, navigate back to the repository with `cd` and reactivate the virtual environment if it already exists, using the path chosen during setup. Do not assume the new terminal retains the old terminal's working directory or activated environment.
 
@@ -67,16 +81,28 @@ If a Windows user later reports a stuck prompt, missing password input, or unusu
 ### Install and configure the Python environment
 
 1. **Check for Python and git.**
-   - Windows: `python --version` and `git --version` in the verified PowerShell 7 terminal. If `python` opens the Microsoft Store, Python is not installed.
+   - Windows: in the verified PowerShell 7 terminal, check both Python launchers, since installs differ. `py` (the Python Launcher) is installed by python.org's installer; `python` is on PATH only if that option was ticked or Python came from the Store or winget:
+     ```powershell
+     py --version
+     python --version
+     git --version
+     ```
+     Interpret the results:
+     - `py` prints `Python 3.x.y`: use `py` for the commands below. `py -0` lists every installed version if they have several.
+     - Only `python` prints `Python 3.x.y`: use `python` instead of `py` everywhere below.
+     - Both work: prefer `py`, since it ignores PATH ordering problems.
+     - Either command opens the Microsoft Store or says "Python was not found": that is the Store alias stub, not a real Python. Treat Python as missing.
+     - The version is older than 3.8: the repo requires 3.8+, so treat it as missing and install a current one.
+     Record which launcher works (call it `<py>`) and use it for the venv step.
    - macOS: `python3 --version` and `git --version` in Terminal. macOS may prompt to install Xcode command line tools for git; that is fine.
 2. **Install what is missing.**
-   - Python: current stable 3.x from https://www.python.org/downloads/. On Windows, tell them to tick "Add python.exe to PATH" in the installer. On macOS, the python.org installer or `brew install python` both work.
+   - Python: on Windows, the quickest route is `winget install --id Python.Python.3.13 --source winget` (use the current stable 3.x if 3.13 is outdated; `winget search Python.Python` lists choices). Otherwise download from https://www.python.org/downloads/ and tick "Add python.exe to PATH" in the installer, leaving the "py launcher" option on. If the Store alias stub keeps intercepting `python`, they can turn it off under Settings > Apps > Advanced app settings > App execution aliases, but using `py` avoids needing this. On macOS, the python.org installer or `brew install python` both work.
    - git: Windows from https://git-scm.com/download/win (defaults are fine). macOS via `xcode-select --install` or `brew install git`.
    - Ask them to open a new terminal afterward (PowerShell 7 on Windows, not ISE), since PATH changes only apply to new sessions.
 3. **Clone the repo** into the shared folder from Step 0. Have the user `cd` into it first, since Claude cannot clone to their machine. Once cloned, Claude can read the README and code through the shared folder.
    `git clone https://github.com/Five9DeveloperProgram/Five9-Configuration-Webservices-API-Samples.git`
    If git is a blocker, the repo's "Download ZIP" option works too.
-4. **Create and activate a virtual environment** inside the repo folder, using the commands in the README. The repo uses `venvs/five9` (Windows: `py.exe -m venv venvs/five9` then `.\venvs\five9\Scripts\Activate.ps1`; macOS: `python3 -m venv venvs/five9` then `source venvs/five9/bin/activate`). If PowerShell blocks activation, explain the implications of changing execution policy and ask the user to follow their organization's policy.
+4. **Create and activate a virtual environment** inside the repo folder, using the commands in the README. The repo uses `venvs/five9` (Windows: `<py> -m venv venvs/five9` using whichever launcher (`py` or `python`) passed the check above, then `.\venvs\five9\Scripts\Activate.ps1`; macOS: `python3 -m venv venvs/five9` then `source venvs/five9/bin/activate`). If PowerShell blocks activation, explain the implications of changing execution policy and ask the user to follow their organization's policy.
 5. **Install the package** from the repo root with `pip install -e .`, as in the README. Confirm it finishes without errors.
 6. **Credentials: prefer the interactive prompt.** Installation may create an ignored `private/credentials.py` template, and an existing `default_account` can be used automatically when no username is supplied. For scripts you write for this workflow, explicitly prompt locally for the username and pass it to `Five9Client` (or use the repo's CLI `--username` argument without `--password`); the client then prompts for the hidden password. Never include a password on a command line or store one in generated scripts. Do not read, edit, or ask users to paste the contents of their credentials file into chat. Refer to `AGENTS.md` if a user chooses the repo's existing local account-alias workflow.
 7. **Smoke test.** Give the user a harmless read-only call to run in their own terminal (for example, fetching domain info, using the entry point the README describes). They type credentials locally; ask for redacted output only (no auth headers, secrets, or customer data). This proves credentials and connectivity work.

@@ -51,11 +51,14 @@ def _csv_cell(value):
     return text
 
 
-def inventory_rows(domain, prompts, ivrs, exclude_announcements=False):
+def inventory_rows(
+    domain, prompts, ivrs, exclude_announcements=False, file_prompts_only=False
+):
     """Return one row per file or TTS prompt occurrence in an IVR module.
 
     Only the prompt subtree is read; other IVR settings and script variables
     are not exported. A missing domain match is reported, not assumed deleted.
+    With ``file_prompts_only`` inline TTS is skipped without being decoded.
     """
     prompt_by_name = {}
     for prompt in prompts:
@@ -88,6 +91,9 @@ def inventory_rows(domain, prompts, ivrs, exclude_announcements=False):
                 ):
                     for part in compound:
                         if part.tag not in ("filePrompt", "ttsPrompt"):
+                            continue
+                        if file_prompts_only and part.tag != "filePrompt":
+                            # Inline TTS cannot reference a named domain prompt.
                             continue
                         announcement = (
                             module.tag == "announcement"
